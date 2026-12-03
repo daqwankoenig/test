@@ -1,4 +1,6 @@
+import ctypes
 import re
+import sys
 import tkinter as tk
 
 
@@ -55,6 +57,92 @@ WARM_GUESSES = {
     ),
 }
 
+THEMES = {
+    "Light": {
+        "background": "#F5F7FA",
+        "rail": "#E9EDF3",
+        "entry": "#FFFFFF",
+        "text": "#172033",
+        "secondary": "#5D6677",
+        "accent": "#2457B3",
+        "focus": "#2457B3",
+        "border": "#C9D1DC",
+        "feedback": "#17633A",
+        "button_text": "#FFFFFF",
+    },
+    "Dark": {
+        "background": "#171A21",
+        "rail": "#20242D",
+        "entry": "#242833",
+        "text": "#F3F5F7",
+        "secondary": "#B9C0CC",
+        "accent": "#79A7FF",
+        "focus": "#A8C6FF",
+        "border": "#505766",
+        "feedback": "#75D7A0",
+        "button_text": "#111827",
+    },
+    "Terminal": {
+        "background": "#000000",
+        "rail": "#000000",
+        "entry": "#000000",
+        "text": "#39FF6A",
+        "secondary": "#20C840",
+        "accent": "#00CC44",
+        "focus": "#96FFAE",
+        "border": "#008F2D",
+        "feedback": "#55FF77",
+        "button_text": "#000000",
+    },
+}
+
+DWMWA_BORDER_COLOR = 34
+DWMWA_CAPTION_COLOR = 35
+DWMWA_TEXT_COLOR = 36
+
+
+def apply_windows_titlebar(root, palette):
+    if sys.platform != "win32" or sys.getwindowsversion().build < 22000:
+        return
+
+    hwnd = ctypes.WinDLL("user32").GetParent
+    hwnd.argtypes = (ctypes.c_void_p,)
+    hwnd.restype = ctypes.c_void_p
+    window_handle = hwnd(ctypes.c_void_p(root.winfo_id()))
+    if not window_handle:
+        raise OSError("Could not find the native Tk window handle")
+
+    dwm_set_window_attribute = ctypes.WinDLL("dwmapi").DwmSetWindowAttribute
+    dwm_set_window_attribute.argtypes = (
+        ctypes.c_void_p,
+        ctypes.c_uint,
+        ctypes.c_void_p,
+        ctypes.c_uint,
+    )
+    dwm_set_window_attribute.restype = ctypes.c_long
+
+    attributes = (
+        (DWMWA_BORDER_COLOR, palette["border"]),
+        (DWMWA_CAPTION_COLOR, palette["background"]),
+        (DWMWA_TEXT_COLOR, palette["text"]),
+    )
+    for attribute, color in attributes:
+        red, green, blue = (
+            int(color[index : index + 2], 16) for index in (1, 3, 5)
+        )
+        color_ref = ctypes.c_uint32(red | green << 8 | blue << 16)
+        result = dwm_set_window_attribute(
+            window_handle,
+            attribute,
+            ctypes.byref(color_ref),
+            ctypes.sizeof(color_ref),
+        )
+        if result != 0:
+            raise OSError(
+                f"DwmSetWindowAttribute failed with HRESULT "
+                f"0x{result & 0xFFFFFFFF:08X}"
+            )
+
 
 def normalize_guess(text):
     return re.sub(r"[^\w\s]", " ", text.lower()).split()
@@ -107,37 +195,219 @@ def main():
     root.title("test")
     root.geometry("440x320")
     root.resizable(False, False)
+    root.configure(bg=THEMES["Light"]["background"])
 
-    content = tk.Frame(root, padx=20, pady=18)
-    content.pack(fill="both", expand=True)
+    layout = tk.Frame(root, bg=THEMES["Light"]["background"])
+    layout.pack(fill="both", expand=True)
+
+    sidebar = tk.Frame(layout, width=92, bg=THEMES["Light"]["rail"])
+    sidebar.pack(side="left", fill="y")
+    sidebar.pack_propagate(False)
+
+    content = tk.Frame(
+        layout,
+        padx=6,
+        pady=8,
+        bg=THEMES["Light"]["background"],
+    )
+    content.pack(side="left", fill="both", expand=True)
+
+    selected_theme = "Light"
+    theme_button = tk.Button(
+        sidebar,
+        takefocus=True,
+        highlightthickness=2,
+        relief=tk.RAISED,
+        bd=1,
+    )
+    theme_button.pack(padx=4, pady=8)
+    theme_button_focused = False
+    theme_tooltip_label = tk.Label(sidebar, wraplength=80, justify="center")
+
+    def create_theme_icon(palette):
+        size = 24
+        image = tk.PhotoImage(master=root, width=size, height=size)
+        image.put(palette["rail"], to=(0, 0, size, size))
+
+        for y in range(size):
+            for x in range(size):
+                distance = (x - 12) ** 2 + (y - 12) ** 2
+                if 25 <= distance <= 36:
+                    image.put(palette["text"], to=(x, y))
+                elif distance < 25 and x < 12:
+                    image.put(palette["accent"], to=(x, y))
+
+        rays = (
+            (11, 1), (12, 1), (11, 2), (12, 2),
+            (11, 21), (12, 21), (11, 22), (12, 22),
+            (1, 11), (2, 11), (1, 12), (2, 12),
+            (21, 11), (22, 11), (21, 12), (22, 12),
+            (4, 4), (5, 5), (19, 19), (20, 20),
+            (19, 5), (20, 4), (4, 20), (5, 19),
+        )
+        for x, y in rays:
+            image.put(palette["text"], to=(x, y))
+        return image
+
+    theme_icons = {
+        name: create_theme_icon(palette)
+        for name, palette in THEMES.items()
+    }
+
+    def hide_theme_tooltip(event=None):
+        theme_tooltip_label.place_forget()
+
+    def show_theme_tooltip(event=None):
+        palette = THEMES[selected_theme]
+        theme_tooltip_label.configure(
+            text=f"Cycle themes; current theme: {selected_theme}.",
+            bg=palette["text"],
+            fg=palette["background"],
+            padx=6,
+            pady=3,
+        )
+        theme_tooltip_label.place(
+            x=4,
+            y=theme_button.winfo_y() + theme_button.winfo_height() + 4,
+            width=84,
+        )
+
+    def focus_theme_button(event=None):
+        nonlocal theme_button_focused
+        theme_button_focused = True
+        theme_button.configure(relief=tk.SUNKEN, bd=3)
+        show_theme_tooltip()
+
+    def blur_theme_button(event=None):
+        nonlocal theme_button_focused
+        theme_button_focused = False
+        theme_button.configure(relief=tk.RAISED, bd=1)
+        hide_theme_tooltip()
+
+    def leave_theme_button(event=None):
+        if not theme_button_focused:
+            hide_theme_tooltip()
+
+    theme_button.bind("<Enter>", show_theme_tooltip)
+    theme_button.bind("<Leave>", leave_theme_button)
+    theme_button.bind("<FocusIn>", focus_theme_button)
+    theme_button.bind("<FocusOut>", blur_theme_button)
+
+    def apply_theme():
+        palette = THEMES[selected_theme]
+        root.configure(bg=palette["background"])
+        layout.configure(bg=palette["background"])
+        sidebar.configure(bg=palette["rail"])
+        content.configure(bg=palette["background"])
+        puzzle_display.configure(
+            bg=palette["background"],
+            fg=palette["text"],
+        )
+        instruction.configure(
+            bg=palette["background"],
+            fg=palette["secondary"],
+        )
+        phrase_display.configure(
+            bg=palette["background"],
+            fg=palette["text"],
+        )
+        guess_entry.configure(
+            bg=palette["entry"],
+            fg=palette["text"],
+            insertbackground=palette["text"],
+            selectbackground=palette["accent"],
+            selectforeground=palette["button_text"],
+            highlightbackground=palette["border"],
+            highlightcolor=palette["focus"],
+        )
+        feedback.configure(
+            bg=palette["background"],
+            fg=palette["feedback"],
+        )
+        punchline.configure(
+            bg=palette["background"],
+            fg=palette["text"],
+        )
+        theme_button.configure(
+            image=theme_icons[selected_theme],
+            bg=palette["rail"],
+            fg=palette["text"],
+            activebackground=palette["border"],
+            activeforeground=palette["text"],
+            highlightbackground=palette["border"],
+            highlightcolor=palette["focus"],
+        )
+        theme_button.image = theme_icons[selected_theme]
+        play_again_button.configure(
+            bg=palette["accent"],
+            fg=palette["button_text"],
+            activebackground=palette["focus"],
+            activeforeground=palette["button_text"],
+            highlightbackground=palette["border"],
+            highlightcolor=palette["focus"],
+        )
+        if root.winfo_ismapped():
+            apply_windows_titlebar(root, palette)
+        if theme_tooltip_label.winfo_manager() == "place":
+            theme_tooltip_label.configure(
+                text=f"Cycle themes; current theme: {selected_theme}.",
+                bg=palette["text"],
+                fg=palette["background"],
+            )
+
+    def cycle_theme():
+        nonlocal selected_theme
+        theme_names = tuple(THEMES)
+        current_index = theme_names.index(selected_theme)
+        selected_theme = theme_names[(current_index + 1) % len(theme_names)]
+        apply_theme()
+
+    def apply_titlebar_on_map(event):
+        if event.widget is root:
+            apply_windows_titlebar(root, THEMES[selected_theme])
+
+    root.bind("<Map>", apply_titlebar_on_map, add="+")
+    theme_button.configure(command=cycle_theme)
 
     puzzle_display = tk.Label(
         content,
         text="testtestedtestingtest",
-        font=("TkFixedFont", 20, "bold"),
+        font=("TkFixedFont", 16, "bold"),
+        wraplength=324,
+        justify="center",
     )
-    puzzle_display.pack(pady=(8, 6))
-    tk.Label(content, text="Do you understand?").pack(pady=6)
+    puzzle_display.pack(pady=(4, 3))
+    instruction = tk.Label(content, text="Do you understand?")
+    instruction.pack(pady=3)
 
     revealed_words = set()
     phrase_display = tk.Label(
         content,
         text=render_hidden_phrase(revealed_words),
-        font=("TkFixedFont", 20, "bold"),
+        font=("TkFixedFont", 16, "bold"),
+        wraplength=324,
+        justify="center",
     )
-    phrase_display.pack(pady=8)
+    phrase_display.pack(pady=5)
 
-    guess_entry = tk.Entry(content, width=48)
-    guess_entry.pack(pady=6)
+    guess_entry = tk.Entry(content, width=32, highlightthickness=2)
+    guess_entry.pack(pady=4)
 
     feedback = tk.Label(content, text="")
-    feedback.pack(pady=4)
+    feedback.pack(pady=2)
     punchline = tk.Label(
         content,
         text="",
-        wraplength=500,
+        wraplength=408,
+        justify="center",
     )
-    play_again_button = tk.Button(content, text="Play Again")
+    play_again_button = tk.Button(
+        content,
+        text="Play Again",
+        takefocus=True,
+        highlightthickness=2,
+    )
+    apply_theme()
     feedback_clear_id = None
     game_won = False
 
@@ -186,6 +456,9 @@ def main():
             guess_entry.config(state=tk.DISABLED)
             guess_entry.pack_forget()
             feedback.pack_forget()
+            sidebar.pack_forget()
+            puzzle_display.configure(wraplength=408)
+            phrase_display.configure(wraplength=408)
             punchline.config(
                 text="That’s it. That’s the whole game. You passed the test."
             )
@@ -202,21 +475,25 @@ def main():
 
         revealed_words.clear()
         game_won = False
+        sidebar.pack(side="left", fill="y", before=content)
         puzzle_display.config(text="testtestedtestingtest")
+        puzzle_display.configure(wraplength=324)
         phrase_display.config(text=render_hidden_phrase(revealed_words))
+        phrase_display.configure(wraplength=324)
         feedback.config(text="")
         punchline.config(text="")
         punchline.pack_forget()
         play_again_button.pack_forget()
         guess_entry.config(state=tk.NORMAL)
         guess_entry.delete(0, tk.END)
-        guess_entry.pack(pady=6)
-        feedback.pack(pady=4)
+        guess_entry.pack(pady=4)
+        feedback.pack(pady=2)
+        apply_theme()
         guess_entry.focus_set()
 
     play_again_button.config(command=reset_game)
     guess_entry.bind("<Return>", submit_guess)
-    guess_entry.focus_set()
+    root.after_idle(guess_entry.focus_set)
     root.mainloop()
 
 
