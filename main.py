@@ -77,6 +77,15 @@ def matching_answer_words(words):
     ]
 
 
+def matching_available_answer_words(words, revealed_words):
+    matching_words = matching_answer_words(words)
+    if "TEST" in matching_words:
+        possible_discoveries = revealed_words | set(matching_words)
+        if not TEST_PREREQUISITES.issubset(possible_discoveries):
+            matching_words.remove("TEST")
+    return matching_words
+
+
 def is_warm_guess(words):
     return any(
         contains_words(words, idea)
@@ -147,12 +156,7 @@ def main():
     def submit_guess(event=None):
         nonlocal feedback_clear_id, game_won
         words = normalize_guess(guess_entry.get())
-        matching_words = matching_answer_words(words)
-        if "TEST" in matching_words:
-            possible_discoveries = revealed_words | set(matching_words)
-            if not TEST_PREREQUISITES.issubset(possible_discoveries):
-                matching_words.remove("TEST")
-
+        matching_words = matching_available_answer_words(words, revealed_words)
         previously_revealed = set(revealed_words)
         revealed_words.update(matching_words)
 

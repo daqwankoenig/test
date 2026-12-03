@@ -50,6 +50,14 @@ The ending appears in this order:
 Play Again resets the phrase, discoveries, feedback, ending, and entry field
 without closing the window.
 
+## Developer tests
+
+Run the standard-library unit tests with:
+
+```text
+python -m unittest discover -s tests
+```
+
 ## Design principles
 
 - Keep the game local, small, and understandable for a beginner.
