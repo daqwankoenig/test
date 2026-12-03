@@ -102,11 +102,12 @@ def main():
     content = tk.Frame(root, padx=20, pady=18)
     content.pack(fill="both", expand=True)
 
-    tk.Label(
+    puzzle_display = tk.Label(
         content,
         text="testtestedtestingtest",
         font=("TkFixedFont", 20, "bold"),
-    ).pack(pady=(8, 6))
+    )
+    puzzle_display.pack(pady=(8, 6))
     tk.Label(content, text="Do you understand?").pack(pady=6)
 
     revealed_words = set()
@@ -122,11 +123,6 @@ def main():
 
     feedback = tk.Label(content, text="")
     feedback.pack(pady=4)
-    solution_display = tk.Label(
-        content,
-        text="",
-        font=("TkDefaultFont", 14, "bold"),
-    )
     punchline = tk.Label(
         content,
         text="",
@@ -177,6 +173,7 @@ def main():
 
         if set(PHRASE_WORDS).issubset(revealed_words) and not game_won:
             game_won = True
+            puzzle_display.config(text="Test tested testing Test.")
             phrase_display.config(text="TWO PEOPLE NAMED TEST")
             if feedback_clear_id is not None:
                 root.after_cancel(feedback_clear_id)
@@ -185,8 +182,6 @@ def main():
             guess_entry.config(state=tk.DISABLED)
             guess_entry.pack_forget()
             feedback.pack_forget()
-            solution_display.config(text="Test tested testing Test.")
-            solution_display.pack(pady=(12, 4))
             punchline.config(
                 text="That’s it. That’s the whole game. You passed the test."
             )
@@ -203,11 +198,10 @@ def main():
 
         revealed_words.clear()
         game_won = False
+        puzzle_display.config(text="testtestedtestingtest")
         phrase_display.config(text=render_hidden_phrase(revealed_words))
         feedback.config(text="")
-        solution_display.config(text="")
         punchline.config(text="")
-        solution_display.pack_forget()
         punchline.pack_forget()
         play_again_button.pack_forget()
         guess_entry.config(state=tk.NORMAL)
