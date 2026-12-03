@@ -1,13 +1,17 @@
 # test
 
-`test` is a small Python desktop word puzzle built with Tkinter. The game starts
+`test` is a small Python desktop word puzzle built with PySide6. The game starts
 with the puzzle string `testtestedtestingtest` and asks, "Do you understand?"
 The joke resolves to `Test tested testing Test.`: two people are both named
 Test.
 
 ## Run
 
-Run `main.py` with Python and Tkinter available:
+Install the application dependency, then run `main.py`:
+
+```text
+python -m pip install -r requirements.txt
+```
 
 ```text
 python main.py
@@ -52,11 +56,15 @@ without closing the window.
 
 ## Developer tests
 
-Run the standard-library unit tests with:
+Run the project test suite with:
 
 ```text
 python -m unittest discover -s tests
 ```
+
+The game exposes named controls and content through Qt accessibility and sends
+polite announcements when the theme or game state changes. Screen-reader output
+can vary by platform and should be checked with the target assistive technology.
 
 ## Design principles
 

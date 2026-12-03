@@ -2,7 +2,12 @@
 
 ## Prerequisites and running the project
 
-Install Python 3.13 and make sure Tkinter is available in that installation.
+Install Python 3.13 and the project dependencies:
+
+```text
+python -m pip install -r requirements.txt
+```
+
 The CI workflow tests with Python 3.13.
 
 Run the game from the repository root:
@@ -11,7 +16,7 @@ Run the game from the repository root:
 python main.py
 ```
 
-Run the standard-library tests with:
+Run the project tests with:
 
 ```text
 python -m unittest discover -s tests
