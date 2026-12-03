@@ -101,6 +101,34 @@ DWMWA_CAPTION_COLOR = 35
 DWMWA_TEXT_COLOR = 36
 
 
+def enable_windows_dpi_awareness():
+    if sys.platform != "win32":
+        return
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    try:
+        set_process_dpi_awareness_context = (
+            user32.SetProcessDpiAwarenessContext
+        )
+    except AttributeError:
+        set_process_dpi_aware = user32.SetProcessDPIAware
+        set_process_dpi_aware.restype = ctypes.c_bool
+        if set_process_dpi_aware() or user32.IsProcessDPIAware():
+            return
+        raise ctypes.WinError(ctypes.get_last_error())
+
+    set_process_dpi_awareness_context.argtypes = (ctypes.c_void_p,)
+    set_process_dpi_awareness_context.restype = ctypes.c_bool
+    per_monitor_aware_v2 = ctypes.c_void_p(-4)
+    if set_process_dpi_awareness_context(per_monitor_aware_v2):
+        return
+
+    error = ctypes.get_last_error()
+    if error == 5 and user32.IsProcessDPIAware():
+        return
+    raise ctypes.WinError(error)
+
+
 def apply_windows_titlebar(root, palette):
     if sys.platform != "win32" or sys.getwindowsversion().build < 22000:
         return
@@ -191,23 +219,37 @@ def render_hidden_phrase(revealed_words):
 
 
 def main():
+    enable_windows_dpi_awareness()
+    dpi_scale = 1.0
+    if sys.platform == "win32":
+        get_dpi_for_system = ctypes.WinDLL("user32").GetDpiForSystem
+        get_dpi_for_system.restype = ctypes.c_uint
+        dpi_scale = get_dpi_for_system() / 96
+
+    def scale_pixels(value):
+        return round(value * dpi_scale)
+
     root = tk.Tk()
     root.title("test")
-    root.geometry("440x320")
+    root.geometry(f"{scale_pixels(440)}x{scale_pixels(320)}")
     root.resizable(False, False)
     root.configure(bg=THEMES["Light"]["background"])
 
     layout = tk.Frame(root, bg=THEMES["Light"]["background"])
     layout.pack(fill="both", expand=True)
 
-    sidebar = tk.Frame(layout, width=92, bg=THEMES["Light"]["rail"])
+    sidebar = tk.Frame(
+        layout,
+        width=scale_pixels(92),
+        bg=THEMES["Light"]["rail"],
+    )
     sidebar.pack(side="left", fill="y")
     sidebar.pack_propagate(False)
 
     content = tk.Frame(
         layout,
-        padx=6,
-        pady=8,
+        padx=scale_pixels(6),
+        pady=scale_pixels(8),
         bg=THEMES["Light"]["background"],
     )
     content.pack(side="left", fill="both", expand=True)
@@ -216,25 +258,31 @@ def main():
     theme_button = tk.Button(
         sidebar,
         takefocus=True,
-        highlightthickness=2,
+        highlightthickness=scale_pixels(2),
         relief=tk.RAISED,
-        bd=1,
+        bd=scale_pixels(1),
     )
-    theme_button.pack(padx=4, pady=8)
+    theme_button.pack(padx=scale_pixels(4), pady=scale_pixels(8))
     theme_button_focused = False
-    theme_tooltip_label = tk.Label(sidebar, wraplength=80, justify="center")
+    theme_tooltip_label = tk.Label(
+        sidebar,
+        wraplength=scale_pixels(80),
+        justify="center",
+    )
 
     def create_theme_icon(palette):
-        size = 24
+        size = scale_pixels(24)
         image = tk.PhotoImage(master=root, width=size, height=size)
         image.put(palette["rail"], to=(0, 0, size, size))
 
         for y in range(size):
             for x in range(size):
-                distance = (x - 12) ** 2 + (y - 12) ** 2
+                logical_x = x / dpi_scale
+                logical_y = y / dpi_scale
+                distance = (logical_x - 12) ** 2 + (logical_y - 12) ** 2
                 if 25 <= distance <= 36:
                     image.put(palette["text"], to=(x, y))
-                elif distance < 25 and x < 12:
+                elif distance < 25 and logical_x < 12:
                     image.put(palette["accent"], to=(x, y))
 
         rays = (
@@ -246,7 +294,10 @@ def main():
             (19, 5), (20, 4), (4, 20), (5, 19),
         )
         for x, y in rays:
-            image.put(palette["text"], to=(x, y))
+            image.put(
+                palette["text"],
+                to=(scale_pixels(x), scale_pixels(y)),
+            )
         return image
 
     theme_icons = {
@@ -263,25 +314,27 @@ def main():
             text=f"Cycle themes; current theme: {selected_theme}.",
             bg=palette["text"],
             fg=palette["background"],
-            padx=6,
-            pady=3,
+            padx=scale_pixels(6),
+            pady=scale_pixels(3),
         )
         theme_tooltip_label.place(
-            x=4,
-            y=theme_button.winfo_y() + theme_button.winfo_height() + 4,
-            width=84,
+            x=scale_pixels(4),
+            y=theme_button.winfo_y()
+            + theme_button.winfo_height()
+            + scale_pixels(4),
+            width=scale_pixels(84),
         )
 
     def focus_theme_button(event=None):
         nonlocal theme_button_focused
         theme_button_focused = True
-        theme_button.configure(relief=tk.SUNKEN, bd=3)
+        theme_button.configure(relief=tk.SUNKEN, bd=scale_pixels(3))
         show_theme_tooltip()
 
     def blur_theme_button(event=None):
         nonlocal theme_button_focused
         theme_button_focused = False
-        theme_button.configure(relief=tk.RAISED, bd=1)
+        theme_button.configure(relief=tk.RAISED, bd=scale_pixels(1))
         hide_theme_tooltip()
 
     def leave_theme_button(event=None):
@@ -373,39 +426,45 @@ def main():
         content,
         text="testtestedtestingtest",
         font=("TkFixedFont", 16, "bold"),
-        wraplength=324,
+        wraplength=scale_pixels(324),
         justify="center",
     )
-    puzzle_display.pack(pady=(4, 3))
+    puzzle_display.pack(
+        pady=(scale_pixels(4), scale_pixels(3)),
+    )
     instruction = tk.Label(content, text="Do you understand?")
-    instruction.pack(pady=3)
+    instruction.pack(pady=scale_pixels(3))
 
     revealed_words = set()
     phrase_display = tk.Label(
         content,
         text=render_hidden_phrase(revealed_words),
         font=("TkFixedFont", 16, "bold"),
-        wraplength=324,
+        wraplength=scale_pixels(324),
         justify="center",
     )
-    phrase_display.pack(pady=5)
+    phrase_display.pack(pady=scale_pixels(5))
 
-    guess_entry = tk.Entry(content, width=32, highlightthickness=2)
-    guess_entry.pack(pady=4)
+    guess_entry = tk.Entry(
+        content,
+        width=32,
+        highlightthickness=scale_pixels(2),
+    )
+    guess_entry.pack(pady=scale_pixels(4))
 
     feedback = tk.Label(content, text="")
-    feedback.pack(pady=2)
+    feedback.pack(pady=scale_pixels(2))
     punchline = tk.Label(
         content,
         text="",
-        wraplength=408,
+        wraplength=scale_pixels(408),
         justify="center",
     )
     play_again_button = tk.Button(
         content,
         text="Play Again",
         takefocus=True,
-        highlightthickness=2,
+        highlightthickness=scale_pixels(2),
     )
     apply_theme()
     feedback_clear_id = None
@@ -457,13 +516,15 @@ def main():
             guess_entry.pack_forget()
             feedback.pack_forget()
             sidebar.pack_forget()
-            puzzle_display.configure(wraplength=408)
-            phrase_display.configure(wraplength=408)
+            puzzle_display.configure(wraplength=scale_pixels(408))
+            phrase_display.configure(wraplength=scale_pixels(408))
             punchline.config(
                 text="That’s it. That’s the whole game. You passed the test."
             )
-            punchline.pack(pady=4)
-            play_again_button.pack(pady=(4, 0))
+            punchline.pack(pady=scale_pixels(4))
+            play_again_button.pack(
+                pady=(scale_pixels(4), 0),
+            )
         else:
             guess_entry.focus_set()
 
@@ -477,17 +538,17 @@ def main():
         game_won = False
         sidebar.pack(side="left", fill="y", before=content)
         puzzle_display.config(text="testtestedtestingtest")
-        puzzle_display.configure(wraplength=324)
+        puzzle_display.configure(wraplength=scale_pixels(324))
         phrase_display.config(text=render_hidden_phrase(revealed_words))
-        phrase_display.configure(wraplength=324)
+        phrase_display.configure(wraplength=scale_pixels(324))
         feedback.config(text="")
         punchline.config(text="")
         punchline.pack_forget()
         play_again_button.pack_forget()
         guess_entry.config(state=tk.NORMAL)
         guess_entry.delete(0, tk.END)
-        guess_entry.pack(pady=4)
-        feedback.pack(pady=2)
+        guess_entry.pack(pady=scale_pixels(4))
+        feedback.pack(pady=scale_pixels(2))
         apply_theme()
         guess_entry.focus_set()
 
