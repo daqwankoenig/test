@@ -1,5 +1,7 @@
 # test
 
+[![CI](https://github.com/daqwankoenig/test/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/daqwankoenig/test/actions/workflows/ci.yml)
+
 `test` is a small Python desktop word puzzle built with PySide6. The game starts
 with the puzzle string `testtestedtestingtest` and asks, "Do you understand?"
 The joke resolves to `Test tested testing Test.`: two people are both named
